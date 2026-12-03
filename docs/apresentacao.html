@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auto-Scaling Inteligente em Nuvem com RL — GBC063 (FACOM/UFU)</title>
+  <style>
+    /* =========================================================================
+       IDENTIDADE VISUAL OFICIAL FACOM / UFU + DISPOSIÇÃO LIMPA DE SEMINÁRIO
+       Cores: Índigo FACOM (#252b8a), Azul FACOM (#006fb8), Branco (#ffffff)
+       Fontes: DIN Condensed (Títulos) + Avenir Next (Corpo) + Mono (Dados)
+       ========================================================================= */
+    :root {
+      --paper: #ffffff;
+      --paper-alt: #f4f7fb;
+      --surface: #ffffff;
+      --ink: #181c26;
+      --ink-muted: #546072;
+      --ink-faint: #7c8799;
+      --rule: #dde3ec;
+      --rule-strong: #252b8a;
+
+      --facom-indigo: #252b8a;
+      --facom-blue: #006fb8;
+      --facom-soft: #eef5fc;
+      --teal: #166534;
+      --teal-soft: #edf7f0;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --rust: #991b1b;
+      --rust-soft: #fef2f2;
+
+      --font-display: "DIN Condensed", "Arial Narrow", "Impact", sans-serif;
+      --font-sans: "Avenir Next", "Montserrat", "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background: #0a0e1f;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      overflow: hidden;
+    }
+
+    /* Stage centralizada em 16:9 */
+    .viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 20px 54px 20px;
+      position: relative;
+    }
+
+    .deck {
+      position: relative;
+      width: min(1280px, calc(100vw - 40px), calc((100vh - 76px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      background: var(--paper);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+    }
+
+    /* Slide base */
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      padding: 36px 56px 26px 56px;
+      background: var(--paper);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      overflow: hidden;
+    }
+
+    .slide.active {
+      display: flex;
+      opacity: 1;
+    }
+
+    /* Grafismo discreto oficial FACOM nos cantos */
+    .pat-tl {
+      position: absolute;
+      left: -195px;
+      top: -235px;
+      width: 270px;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.75;
+    }
+
+    /* Cabeçalho e rodapé */
+    .slide-header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--rule);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      flex-shrink: 0;
+    }
+
+    .slide-header .sec-tag {
+      color: var(--facom-blue);
+      font-weight: 700;
+    }
+
+    .slide-body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 16px 0 12px 0;
+      min-height: 0;
+    }
+
+    .slide-footer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 9px;
+      border-top: 1px solid var(--rule);
+      font-size: 11px;
+      color: var(--ink-faint);
+      flex-shrink: 0;
+    }
+
+    .slide-footer .slide-num {
+      font-weight: 700;
+      color: var(--facom-indigo);
+      font-family: var(--font-mono);
+    }
+
+    .progress-track {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--rule);
+      z-index: 10;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--facom-blue);
+      transition: width 0.25s ease;
+    }
+
+    /* ===== CAPA OFICIAL FACOM / UFU ===== */
+    .slide.cover {
+      background: radial-gradient(ellipse at 52% 0%, #0d3258 0%, #060b1d 55%, #040714 100%);
+      color: #ffffff;
+      padding: 48px 68px 44px 68px;
+      justify-content: space-between;
+    }
+
+    .cover-pattern {
+      position: absolute;
+      right: 0;
+      top: 0;
+      height: 100%;
+      width: 27%;
+      object-fit: cover;
+      object-position: left center;
+      pointer-events: none;
+      opacity: 0.96;
+      z-index: 1;
+    }
+
+    .cover-logos {
+      display: flex;
+      align-items: center;
+      gap: 30px;
+      z-index: 2;
+    }
+
+    .cover-logos img.facom { height: 36px; }
+    .cover-logos img.ufu { height: 32px; }
+
+    .cover-main {
+      z-index: 2;
+      max-width: 72%;
+      margin: auto 0;
+    }
+
+    .cover-title {
+      font-family: var(--font-display);
+      font-size: clamp(46px, 5.4vw, 72px);
+      font-weight: 700;
+      line-height: 0.98;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+
+    .cover-title .accent {
+      color: #b5dbf2;
+      display: block;
+      margin-top: 6px;
+    }
+
+    .cover-sub {
+      margin-top: 24px;
+      font-size: 16.5px;
+      font-weight: 500;
+      color: #dce9f5;
+      line-height: 1.5;
+    }
+
+    .cover-authors {
+      margin-top: 22px;
+      font-size: 15px;
+      color: #b7c8dd;
+      line-height: 1.6;
+    }
+
+    .cover-bottom {
+      z-index: 2;
+      max-width: 72%;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-top: 1px solid rgba(181, 219, 242, 0.25);
+      padding-top: 14px;
+    }
+
+    .cover-place {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 1.3px;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    .cover-badges {
+      display: flex;
+      gap: 24px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #b5dbf2;
+    }
+
+    /* Tipografia de conteúdo (FACOM) */
+    .kicker {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--facom-blue);
+      margin-bottom: 4px;
+    }
+
+    h2.slide-title {
+      font-family: var(--font-display);
+      font-size: clamp(32px, 3.3vw, 44px);
+      font-weight: 700;
+      line-height: 1.02;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--facom-indigo);
+      margin-bottom: 6px;
+    }
+
+    .slide-lead {
+      font-size: 14.5px;
+      line-height: 1.44;
+      color: var(--ink-muted);
+      max-width: 82ch;
+      margin-bottom: 16px;
+    }
+
+    h3.block-title {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--facom-indigo);
+      margin-bottom: 8px;
+    }
+
+    p {
+      font-size: 14px;
+      line-height: 1.48;
+      color: var(--ink);
+    }
+
+    .muted { color: var(--ink-muted); }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      color: var(--facom-indigo);
+    }
+
+    /* Grids da disposição original */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+
+    .grid-60-40 {
+      display: grid;
+      grid-template-columns: 1.42fr 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    .grid-68-32 {
+      display: grid;
+      grid-template-columns: 2.15fr 1fr;
+      gap: 26px;
+      align-items: center;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    /* Blocos estruturais na paleta FACOM */
+    .rule-box {
+      border-top: 2px solid var(--facom-indigo);
+      padding-top: 11px;
+    }
+
+    .rule-box.blue { border-top-color: var(--facom-blue); }
+    .rule-box.green { border-top-color: var(--teal); }
+
+    .accent-box {
+      background: var(--facom-soft);
+      border-left: 3px solid var(--facom-blue);
+      padding: 13px 16px;
+    }
+
+    .accent-box.warn {
+      border-left-color: var(--rust);
+      background: var(--rust-soft);
+    }
+
+    .accent-box.good {
+      border-left-color: var(--teal);
+      background: var(--teal-soft);
+    }
+
+    .formula-block {
+      background: var(--paper-alt);
+      border: 1px solid var(--rule);
+      border-left: 3px solid var(--facom-indigo);
+      padding: 11px 15px;
+      font-family: var(--font-mono);
+      font-size: 12.8px;
+      line-height: 1.56;
+      color: var(--ink);
+    }
+
+    .code-tree {
+      background: var(--paper-alt);
+      border: 1px solid var(--rule);
+      border-left: 3px solid var(--facom-blue);
+      padding: 13px 15px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink);
+      white-space: pre;
+    }
+
+    .code-tree .dir { color: var(--facom-indigo); font-weight: 700; }
+    .code-tree .cmt { color: var(--ink-faint); }
+
+    /* Tabelas booktabs FACOM */
+    table.academic {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    table.academic thead th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--facom-indigo);
+      padding: 8px 10px;
+      border-top: 2px solid var(--facom-indigo);
+      border-bottom: 1.5px solid var(--facom-indigo);
+    }
+
+    table.academic tbody td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+      line-height: 1.38;
+    }
+
+    table.academic tbody tr:last-child td {
+      border-bottom: 2px solid var(--facom-indigo);
+    }
+
+    table.academic tr.highlight td {
+      background: var(--teal-soft);
+      font-weight: 700;
+      color: #14532d;
+    }
+
+    table.academic tr.guard td {
+      background: var(--facom-soft);
+      font-weight: 600;
+      color: #0c4a6e;
+    }
+
+    table.academic td.num, table.academic th.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Listas limpas */
+    ul.editorial-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    ul.editorial-list li {
+      position: relative;
+      padding-left: 17px;
+      font-size: 13.8px;
+      line-height: 1.46;
+      color: var(--ink);
+    }
+
+    ul.editorial-list li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      color: var(--facom-blue);
+      font-weight: 800;
+      font-size: 17px;
+      line-height: 1.2;
+    }
+
+    /* Moldura dos gráficos */
+    .figure-frame {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .figure-frame img {
+      width: 100%;
+      height: auto;
+      max-height: 365px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .figure-caption {
+      font-size: 11px;
+      color: var(--ink-muted);
+      border-top: 1px solid var(--rule);
+      padding-top: 6px;
+    }
+
+    /* Métricas KPI em DIN Condensed */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 14px;
+    }
+
+    .kpi-item {
+      border-top: 2px solid var(--facom-blue);
+      padding-top: 7px;
+    }
+
+    .kpi-value {
+      font-family: var(--font-display);
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--facom-indigo);
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-top: 3px;
+    }
+
+    /* Tags sóbrias */
+    .tag {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      padding: 2px 7px;
+      border-radius: 2px;
+    }
+    .tag-blue { background: var(--facom-soft); color: var(--facom-blue); }
+    .tag-indigo { background: #eceefe; color: var(--facom-indigo); }
+    .tag-green { background: var(--teal-soft); color: var(--teal); }
+    .tag-rust { background: var(--rust-soft); color: var(--rust); }
+    .tag-amber { background: var(--amber-soft); color: var(--amber); }
+
+    /* Controles discretos abaixo do slide */
+    .hud-controls {
+      position: fixed;
+      bottom: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(6, 11, 29, 0.92);
+      color: #dce9f5;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      z-index: 50;
+      border: 1px solid rgba(181, 219, 242, 0.25);
+    }
+
+    .hud-controls button {
+      background: transparent;
+      border: 1px solid rgba(181, 219, 242, 0.28);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .hud-controls button:hover {
+      background: rgba(181, 219, 242, 0.18);
+    }
+
+    .hud-divider {
+      width: 1px;
+      height: 14px;
+      background: rgba(181, 219, 242, 0.25);
+    }
+
+    /* Modo Visão em Grade (tecla G) */
+    body.overview-mode {
+      overflow-y: auto;
+      background: #0a0e1f;
+    }
+
+    body.overview-mode .viewport {
+      height: auto;
+      min-height: 100vh;
+      padding: 30px 30px 80px 30px;
+      align-items: flex-start;
+    }
+
+    body.overview-mode .deck {
+      width: 100%;
+      max-width: 1360px;
+      aspect-ratio: auto;
+      background: transparent;
+      box-shadow: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 24px;
+      overflow: visible;
+    }
+
+    body.overview-mode .slide {
+      position: relative;
+      display: flex;
+      opacity: 1;
+      aspect-ratio: 16 / 9;
+      padding: 18px 22px;
+      cursor: pointer;
+      border: 2px solid transparent;
+    }
+
+    body.overview-mode .slide.active {
+      border-color: var(--facom-blue);
+    }
+
+    body.overview-mode .slide * { pointer-events: none; }
+    body.overview-mode .progress-track { display: none; }
+
+    /* Impressão / Exportação PDF 1280x720 (Cmd+P) */
+    @media print {
+      @page {
+        size: 1280px 720px;
+        margin: 0;
+      }
+      html, body {
+        background: #ffffff !important;
+        overflow: visible !important;
+        height: auto !important;
+      }
+      .viewport {
+        display: block !important;
+        padding: 0 !important;
+        width: auto !important;
+        height: auto !important;
+      }
+      .deck {
+        width: 1280px !important;
+        aspect-ratio: auto !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+      }
+      .slide {
+        position: relative !important;
+        display: flex !important;
+        opacity: 1 !important;
+        width: 1280px !important;
+        height: 720px !important;
+        page-break-after: always;
+        break-after: page;
+      }
+      .slide:last-of-type {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .hud-controls, .progress-track {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport">
+    <main class="deck" id="deck">
+
+      <!-- ===============================================================
+           SLIDE 01 — CAPA OFICIAL FACOM / UFU
+           =============================================================== -->
+      <section class="slide cover active" data-title="Capa">
+        <img class="cover-pattern" src="assets/facom/pat_cover_rgba.png" alt="" />
+        <div class="cover-logos">
+          <img class="facom" src="assets/facom/logo_facom_rgba.png" alt="FACOM" />
+          <img class="ufu" src="assets/facom/logo_ufu_rgba.png" alt="UFU" />
+        </div>
+
+        <div class="cover-main">
+          <h1 class="cover-title">
+            AUTO-SCALING INTELIGENTE
+            <span class="accent">EM NUVEM COM RL</span>
+          </h1>
+          <div class="cover-sub">
+            GBC063 &mdash; Inteligência Artificial &middot; Gymnasium &middot; Q-Learning (Off-Policy) vs. SARSA (On-Policy)
+          </div>
+          <div class="cover-authors">
+            Samuel Amorim &mdash; 12411BCC016<br />
+            Faculdade de Computação (FACOM) &mdash; Universidade Federal de Uberlândia
+          </div>
+        </div>
+
+        <div class="cover-bottom">
+          <div class="cover-place">Campus Santa Mônica &mdash; Uberlândia, 2026</div>
+          <div class="cover-badges">
+            <span>100% sem Downtime</span>
+            <span>5 Políticas · 100 Dias</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 02 — O PROBLEMA, PARAMETRIZAÇÃO GCP & NÃO-LINEARIDADE
+           =============================================================== -->
+      <section class="slide" data-title="O Problema">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">01 / Formulação do Problema</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Cloud Resource Management · Referência GCP</div>
+          <h2 class="slide-title">Elasticidade em Nuvem e Parametrização GCP</h2>
+          <p class="slide-lead">
+            Os parâmetros do simulador foram calibrados sobre o perfil operacional de instâncias
+            <strong>Google Cloud Compute Engine</strong> (<code>e2-standard-2</code> sob <em>MIG Autoscaler</em>, alvo ~60% de CPU e faturamento <em>pay-as-you-go</em>).
+          </p>
+
+          <div class="grid-60-40">
+            <div class="grid-2" style="gap: 18px;">
+              <div class="rule-box">
+                <span class="tag tag-rust" style="margin-bottom: 8px;">Subdimensionamento</span>
+                <h3 class="block-title">Risco de Downtime</h3>
+                <p class="muted">
+                  Acima de <strong>100% de CPU</strong>, instâncias saturam, requisições falham e o SLA é violado com penalidade severa.
+                </p>
+              </div>
+              <div class="rule-box blue">
+                <span class="tag tag-amber" style="margin-bottom: 8px;">Superdimensionamento</span>
+                <h3 class="block-title">Custo Desnecessário</h3>
+                <p class="muted">
+                  Abaixo de <strong>40% de CPU</strong>, VMs ociosas geram custo contínuo sem ganho de disponibilidade.
+                </p>
+              </div>
+              <div class="accent-box" style="grid-column: 1 / -1;">
+                <h3 class="block-title" style="color: var(--facom-blue);">Por que regras fixas (HPA) falham?</h3>
+                <p>
+                  Limiares estáticos (<em>&gt;75% liga, &lt;40% desliga</em>) ignoram o tamanho da frota: remover 1 VM de 2
+                  <strong>dobra a CPU (+100%)</strong>, enquanto remover 1 VM de 8 eleva a carga em apenas <strong>14%</strong>.
+                </p>
+              </div>
+            </div>
+
+            <!-- Gráfico SVG de não-linearidade nas cores FACOM -->
+            <div style="background: var(--surface); border: 1px solid var(--rule); padding: 16px;">
+              <div style="font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; color: var(--facom-indigo); font-weight: 700; margin-bottom: 10px;">
+                Impacto da Não-Linearidade: ΔCPU ao remover 1 VM
+              </div>
+              <svg viewBox="0 0 320 220" width="100%" aria-label="Aumento percentual de CPU ao remover 1 VM">
+                <line x1="42" y1="185" x2="300" y2="185" stroke="#252b8a" stroke-width="1.2" />
+                <line x1="42" y1="20" x2="42" y2="185" stroke="#252b8a" stroke-width="1.2" />
+                <line x1="42" y1="35" x2="300" y2="35" stroke="#dde3ec" stroke-dasharray="3 3" />
+                <line x1="42" y1="110" x2="300" y2="110" stroke="#dde3ec" stroke-dasharray="3 3" />
+                <text x="36" y="39" text-anchor="end" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#546072">+100%</text>
+                <text x="36" y="114" text-anchor="end" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#546072">+50%</text>
+                <text x="36" y="188" text-anchor="end" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#546072">0%</text>
+
+                <rect x="54" y="35" width="24" height="150" fill="#991b1b" />
+                <text x="66" y="30" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" fill="#991b1b">100%</text>
+                <text x="66" y="200" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#181c26">2→1</text>
+
+                <rect x="90" y="110" width="24" height="75" fill="#b45309" />
+                <text x="102" y="105" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="8.5" fill="#b45309">50%</text>
+                <text x="102" y="200" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#181c26">3→2</text>
+
+                <rect x="126" y="135" width="24" height="50" fill="#b45309" />
+                <text x="138" y="130" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="8.5" fill="#b45309">33%</text>
+                <text x="138" y="200" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#181c26">4→3</text>
+
+                <rect x="162" y="147.5" width="24" height="37.5" fill="#252b8a" />
+                <text x="174" y="142.5" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="8.5" fill="#252b8a">25%</text>
+                <text x="174" y="200" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#181c26">5→4</text>
+
+                <rect x="198" y="155" width="24" height="30" fill="#006fb8" />
+                <text x="210" y="150" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="8.5" fill="#006fb8">20%</text>
+                <text x="210" y="200" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#181c26">6→5</text>
+
+                <rect x="234" y="160" width="24" height="25" fill="#166534" />
+                <text x="246" y="155" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="8.5" fill="#166534">17%</text>
+                <text x="246" y="200" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#181c26">7→6</text>
+
+                <rect x="270" y="164" width="24" height="21" fill="#166534" />
+                <text x="282" y="159" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="8.5" fill="#166534">14%</text>
+                <text x="282" y="200" text-anchor="middle" font-family="SFMono-Regular, Menlo, monospace" font-size="9" fill="#181c26">8→7</text>
+
+                <text x="171" y="216" text-anchor="middle" font-family="Avenir Next, sans-serif" font-size="9.5" fill="#546072">Transição de Servidores (Scale In)</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">02 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 03 — ARQUITETURA E LOOP AGENTE–AMBIENTE
+           =============================================================== -->
+      <section class="slide" data-title="Arquitetura">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">02 / Arquitetura</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Engenharia Modular · Gymnasium</div>
+          <h2 class="slide-title">Arquitetura do Sistema e Ciclo Agente–Ambiente</h2>
+          <p class="slide-lead">
+            Separação limpa entre o simulador <code>CloudAutoScalingEnv</code> (validado por <code>check_env</code>),
+            o agente Q-Learning, as linhas de base e a geração automatizada de gráficos.
+          </p>
+
+          <div class="grid-60-40">
+            <div style="background: var(--surface); border: 1px solid var(--rule); padding: 16px;">
+              <div style="font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; color: var(--facom-indigo); font-weight: 700; margin-bottom: 10px;">
+                Fluxo de Interação em Malha Fechada (Closed-Loop RL)
+              </div>
+              <svg viewBox="0 0 540 265" width="100%" aria-label="Loop Agente-Ambiente">
+                <defs>
+                  <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#252b8a" />
+                  </marker>
+                  <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#006fb8" />
+                  </marker>
+                </defs>
+
+                <rect x="20" y="20" width="210" height="84" fill="#eef5fc" stroke="#006fb8" stroke-width="1.6" />
+                <text x="34" y="42" font-family="SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#006fb8">AGENTE · agent/agent.py</text>
+                <text x="34" y="62" font-family="Avenir Next, sans-serif" font-size="13.5" font-weight="700" fill="#181c26">Q-Learning &amp; SARSA</text>
+                <text x="34" y="80" font-family="Avenir Next, sans-serif" font-size="11" fill="#546072">Tabela Q (11 × 21 × 3) + ε-greedy</text>
+                <text x="34" y="94" font-family="Avenir Next, sans-serif" font-size="11" fill="#546072">Baselines: Aleatória, HPA e HPA Cons.</text>
+
+                <rect x="290" y="130" width="230" height="106" fill="#f4f7fb" stroke="#252b8a" stroke-width="1.6" />
+                <text x="304" y="152" font-family="SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#252b8a">AMBIENTE · env/cloud_env.py</text>
+                <text x="304" y="172" font-family="Avenir Next, sans-serif" font-size="13.5" font-weight="700" fill="#181c26">CloudAutoScalingEnv</text>
+                <text x="304" y="191" font-family="Avenir Next, sans-serif" font-size="11" fill="#546072">• Frota N ∈ [0, 10] VMs (perfil GCP)</text>
+                <text x="304" y="207" font-family="Avenir Next, sans-serif" font-size="11" fill="#546072">• CPU = Tráfego / N</text>
+                <text x="304" y="223" font-family="Avenir Next, sans-serif" font-size="11" fill="#546072">• Recompensa: SLA, Ideal e Custo</text>
+
+                <rect x="290" y="20" width="230" height="66" fill="#ffffff" stroke="#7c8799" stroke-width="1.2" stroke-dasharray="4 3" />
+                <text x="304" y="41" font-family="SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#546072">EXÓGENO · utils/traffic.py</text>
+                <text x="304" y="59" font-family="Avenir Next, sans-serif" font-size="11.5" fill="#181c26">Onda Senoidal 24h + Ruído N(0, σ²)</text>
+                <text x="304" y="75" font-family="SFMono-Regular, Menlo, monospace" font-size="10" fill="#546072">48 passos/dia · 30 min/passo</text>
+
+                <line x1="405" y1="86" x2="405" y2="128" stroke="#252b8a" stroke-width="1.4" marker-end="url(#arrow-indigo)" />
+                <text x="413" y="111" font-family="SFMono-Regular, Menlo, monospace" font-size="10" fill="#546072">T(t+1)</text>
+
+                <path d="M 230 62 H 262 V 168 H 288" fill="none" stroke="#006fb8" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+                <text x="236" y="116" font-family="SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#006fb8">a_t</text>
+                <text x="218" y="130" font-family="Avenir Next, sans-serif" font-size="9.5" fill="#006fb8">{-1, 0, +1}</text>
+
+                <path d="M 290 205 H 125 V 106" fill="none" stroke="#252b8a" stroke-width="1.8" marker-end="url(#arrow-indigo)" />
+                <text x="132" y="196" font-family="SFMono-Regular, Menlo, monospace" font-size="9.2" font-weight="700" fill="#252b8a">s_{t+1} = (N, CPU), r_{t+1}</text>
+
+                <rect x="20" y="218" width="218" height="36" fill="#edf7f0" stroke="#166534" stroke-width="1.2" />
+                <text x="30" y="240" font-family="SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600" fill="#166534">results/ → CSV, q_table.npy, PNGs</text>
+              </svg>
+            </div>
+
+            <div>
+              <div class="code-tree"><span class="dir">cloud-autoscaling-rl/</span>
+├── <span class="dir">env/</span>
+│   └── cloud_env.py      <span class="cmt"># MDP + Baselines</span>
+├── <span class="dir">agent/</span>
+│   └── agent.py          <span class="cmt"># Q-Learning + Eval</span>
+├── <span class="dir">utils/</span>
+│   ├── traffic.py        <span class="cmt"># Senoide + Normal</span>
+│   └── plot.py           <span class="cmt"># 3 gráficos PNG</span>
+├── <span class="dir">results/</span>
+│   ├── training_log.csv  <span class="cmt"># 10.000 episódios</span>
+│   ├── evaluation_summary.csv
+│   ├── q_table.npy       <span class="cmt"># Melhor política</span>
+│   └── *.png             <span class="cmt"># Evidências</span>
+├── main.py               <span class="cmt"># Pipeline completo</span>
+└── requirements.txt</div>
+              <p class="muted" style="margin-top: 12px; font-size: 13px;">
+                Validação oficial: <span class="mono" style="color: var(--teal); font-weight: 700;">check_env(CloudAutoScalingEnv())</span> aprovada sem erros.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">03 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 04 — FORMALIZAÇÃO DO MDP (S, A, P)
+           =============================================================== -->
+      <section class="slide" data-title="Modelagem do MDP">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">03 / Processo de Decisão de Markov</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Tupla M = ⟨ S, A, P, R, <span style="text-transform:none;">γ</span> ⟩</div>
+          <h2 class="slide-title">Estados, Ações e Dinâmica de Transição</h2>
+          <p class="slide-lead">
+            Episódio de 24 horas dividido em 48 passos (30 min/passo), com capacidade nominal de 100 req/s por VM.
+          </p>
+
+          <div class="grid-2">
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <div class="rule-box">
+                <h3 class="block-title">Espaço de Observação (S)</h3>
+                <div class="formula-block" style="margin-bottom: 10px;">
+                  S = MultiDiscrete([11, 101]) &nbsp;|&nbsp; s_t = (N_t, U_t)
+                </div>
+                <ul class="editorial-list">
+                  <li><strong>Servidores (N<sub>t</sub>):</strong> inteiro de 0 a 10 (define capacidade e custo).</li>
+                  <li><strong>CPU Média (U<sub>t</sub>):</strong> inteiro de 0 a 100% (pressão instantânea da carga).</li>
+                </ul>
+              </div>
+
+              <div class="rule-box blue">
+                <h3 class="block-title" style="color: var(--facom-blue);">Espaço de Ações (A) — Discrete(3)</h3>
+                <table class="academic">
+                  <thead>
+                    <tr><th>Ação</th><th>Operação</th><th>Efeito em N<sub>t+1</sub></th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td class="mono">0</td><td>Scale In</td><td class="mono">max(0, N_t - 1)</td></tr>
+                    <tr><td class="mono">1</td><td>Manter</td><td class="mono">N_t</td></tr>
+                    <tr><td class="mono">2</td><td>Scale Out</td><td class="mono">min(10, N_t + 1)</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <div class="rule-box">
+                <h3 class="block-title">Simulador de Tráfego HTTP (24h)</h3>
+                <div class="formula-block" style="margin-bottom: 10px;">
+                  T(h) = clip( 310 + 230·sin(2π(h - 8)/24) + ε_t , 35, 750 )<br />
+                  ε_t ~ Normal(0, 22²)
+                </div>
+                <ul class="editorial-list">
+                  <li><strong>Vale noturno (02h):</strong> ~80 req/s (opera idealmente com 1–2 VMs).</li>
+                  <li><strong>Pico diurno (14h):</strong> ~540 req/s, até ~600 com ruído (7–9 VMs).</li>
+                </ul>
+              </div>
+
+              <div class="rule-box blue">
+                <h3 class="block-title" style="color: var(--facom-blue);">Equação da Carga de CPU</h3>
+                <div class="formula-block">
+                  U_{t+1} = T_{t+1} / N_{t+1} &nbsp;&nbsp;(se N_{t+1} &gt; 0)<br />
+                  U_{t+1} = 101% &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(se N_{t+1} = 0 e T_{t+1} &gt; 0)
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">04 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 05 — RECOMPENSA & GUARDA-CORPO CONTRA REWARD HACKING
+           =============================================================== -->
+      <section class="slide" data-title="Recompensa e Reward Hacking">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">04 / Reward Shaping</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Alinhamento de Objetivos</div>
+          <h2 class="slide-title">Função de Recompensa e Guarda-Corpo contra Reward Hacking</h2>
+          <p class="slide-lead">
+            Além de premiar a faixa ideal e cobrar por VM, o MDP precisa impedir matematicamente atalhos destrutivos.
+          </p>
+
+          <div class="grid-60-40" style="align-items: start;">
+            <div>
+              <table class="academic">
+                <thead>
+                  <tr>
+                    <th>Evento / Componente</th>
+                    <th class="num">Valor</th>
+                    <th>Papel no Aprendizado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Downtime / Crash</strong><br /><span class="muted">CPU &gt; 100%</span></td>
+                    <td class="num" style="color: var(--rust); font-weight: 700;">−100</td>
+                    <td>Penalidade severa + término imediato (<code>terminated = True</code>).</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Operação Ideal</strong><br /><span class="muted">40% ≤ CPU ≤ 75%</span></td>
+                    <td class="num" style="color: var(--teal); font-weight: 700;">+10</td>
+                    <td>Premia dimensionamento eficiente sem ociosidade nem risco.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Custo Operacional</strong><br /><span class="muted">Por servidor ligado</span></td>
+                    <td class="num" style="color: var(--amber); font-weight: 700;">−5 · N</td>
+                    <td>Pressiona o agente a desligar VMs ociosas nos vales.</td>
+                  </tr>
+                  <tr class="guard">
+                    <td><strong>Guarda-Corpo SLA</strong><br /><span class="muted">CPU ≤ 100%</span></td>
+                    <td class="num" style="color: var(--facom-blue); font-weight: 700;">+50</td>
+                    <td>Garante retorno ≥ 0 mesmo em 10 VMs (+50 − 50 = 0).</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="formula-block" style="margin-top: 12px; font-size: 11.8px;">
+                Exemplo em pico (Tráfego = 260 req/s):<br />
+                3 VMs (87% CPU): +50 + 0 − 15 = <strong>+35</strong> &nbsp;|&nbsp;
+                4 VMs (65% CPU): +50 + 10 − 20 = <strong style="color: var(--teal);">+40 (ótimo)</strong><br />
+                5 VMs (52% CPU): +50 + 10 − 25 = <strong>+35</strong> &nbsp;|&nbsp;
+                2 VMs (130% CPU): <strong style="color: var(--rust);">−100 (crash)</strong>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 14px;">
+              <div class="accent-box warn">
+                <h3 class="block-title" style="color: var(--rust);">O bug clássico sem guarda-corpo</h3>
+                <p style="font-size: 13.4px;">
+                  Sem o termo base de SLA (+50), manter 7 VMs no pico renderia
+                  <span class="mono">+10 − 35 = −25/passo</span> (~<span class="mono">−600/dia</span>) — pior
+                  do que forçar <em>crash</em> no passo 1 (<span class="mono">−100</span>) para encerrar o episódio.
+                </p>
+              </div>
+
+              <div class="accent-box good">
+                <h3 class="block-title" style="color: var(--teal);">Solução fundamentada</h3>
+                <p style="font-size: 13.4px;">
+                  O bônus constante de disponibilidade (+50) faz sobreviver <strong>sempre</strong> dominar
+                  o <em>crash</em>, preservando a economia marginal (−5 por VM) e o incentivo da faixa ideal. Desconto: <span class="mono">γ = 0,95</span>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">05 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 06 — HIPÓTESE DE MARKOV & DETERMINISMO COMPUTACIONAL
+           =============================================================== -->
+      <section class="slide" data-title="Markov e Determinismo">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">05 / Fundamentação Teórica</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Rigor Metodológico</div>
+          <h2 class="slide-title">Hipótese de Markov e Determinismo Computacional</h2>
+          <p class="slide-lead">
+            Fundamentação da suficiência do estado instantâneo e da validade científica do simulador sem testes com usuários.
+          </p>
+
+          <div class="grid-2">
+            <div class="rule-box">
+              <span class="tag tag-indigo" style="margin-bottom: 8px;">Propriedade de Markov</span>
+              <h3 class="block-title">Por que o histórico passado é irrelevante?</h3>
+              <div class="formula-block" style="margin-bottom: 12px; font-size: 11.8px;">
+                P(S_{t+1}, R_{t+1} | S_t, A_t, S_{t-1}, ..., S_0) = P(S_{t+1}, R_{t+1} | S_t, A_t)
+              </div>
+              <ul class="editorial-list">
+                <li><strong>Capacidade imediata:</strong> <em>N<sub>t+1</sub></em> depende exclusivamente de <em>N<sub>t</sub></em> e <em>a<sub>t</sub></em>.</li>
+                <li><strong>Estatística suficiente:</strong> <span class="mono">N_t · U_t</span> recupera o tráfego atual <em>T<sub>t</sub></em>, dispensando o histórico acumulado.</li>
+                <li><strong>Aproximação compacta (vs. POMDP):</strong> sem relógio há leve observabilidade parcial da tendência, mas <span class="mono">(N_t, U_t)</span> evita decorar horários fixos e atinge <strong>100% de sobrevivência</strong>.</li>
+              </ul>
+            </div>
+
+            <div class="rule-box green">
+              <span class="tag tag-green" style="margin-bottom: 8px;">Ausência de Intervenção Humana</span>
+              <h3 class="block-title" style="color: var(--teal);">Por que validar em simulador?</h3>
+              <ul class="editorial-list" style="margin-top: 8px;">
+                <li><strong>Determinismo computacional:</strong> <span class="mono">CPU = Tráfego / VMs</span> e saturação &gt; 100% obedecem a leis objetivas de capacidade, sem subjetividade humana.</li>
+                <li><strong>Malha fechada real:</strong> telemetria de CPU e cobrança <em>pay-as-you-go</em> na GCP são sinais diretos e automáticos.</li>
+                <li><strong>Segurança e escala:</strong> viabiliza <strong>10.000 ciclos de 24h</strong> reproduzíveis por <em>seed</em> sem risco de derrubar máquinas em produção.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">06 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 07 — ALGORITMO: Q-LEARNING TABULAR VS DQN
+           =============================================================== -->
+      <section class="slide" data-title="Algoritmo Q-Learning">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">06 / Algoritmo de Aprendizado</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Temporal Difference · Off-Policy vs. On-Policy</div>
+          <h2 class="slide-title">Q-Learning vs. SARSA e Decisão Arquitetural</h2>
+          <p class="slide-lead">
+            Comparamos o aprendizado <em>off-policy</em> (Q-Learning) e <em>on-policy</em> (SARSA) sob o mesmo protocolo de hiperparâmetros e sementes.
+          </p>
+
+          <div class="formula-block" style="margin-bottom: 12px; padding: 9px 14px; font-size: 12.6px;">
+            <strong>Q-Learning (Off-Policy):</strong> &nbsp;Q(s<sub>t</sub>, a<sub>t</sub>) ← Q(s<sub>t</sub>, a<sub>t</sub>) + α · [ r<sub>t+1</sub> + γ · <strong>max<sub>a'</sub> Q(s<sub>t+1</sub>, a')</strong> − Q(s<sub>t</sub>, a<sub>t</sub>) ]<br />
+            <strong>SARSA (On-Policy):</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Q(s<sub>t</sub>, a<sub>t</sub>) ← Q(s<sub>t</sub>, a<sub>t</sub>) + α · [ r<sub>t+1</sub> + γ · <strong>Q(s<sub>t+1</sub>, a<sub>t+1</sub>)</strong> − Q(s<sub>t</sub>, a<sub>t</sub>) ]
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <h3 class="block-title">Hiperparâmetros Compartilhados</h3>
+              <table class="academic" style="font-size: 12.5px;">
+                <thead>
+                  <tr><th>Parâmetro</th><th class="num">Valor</th><th>Função</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td style="padding: 6px 8px;">Aprendizado (α)</td><td class="num" style="padding: 6px 8px;">0,08</td><td style="padding: 6px 8px;">Estabiliza estimativas sob ruído</td></tr>
+                  <tr><td style="padding: 6px 8px;">Desconto (γ)</td><td class="num" style="padding: 6px 8px;">0,95</td><td style="padding: 6px 8px;">Equilibra custo atual e risco futuro</td></tr>
+                  <tr><td style="padding: 6px 8px;">Exploração (ε)</td><td class="num" style="padding: 6px 8px;">1,00 → 0,02</td><td style="padding: 6px 8px;">Decaimento 0,9994 por episódio</td></tr>
+                  <tr><td style="padding: 6px 8px;">Discretização CPU</td><td class="num" style="padding: 6px 8px;">5% (21 faixas)</td><td style="padding: 6px 8px;">Alinhada a 40%, 75% e 100%</td></tr>
+                  <tr><td style="padding: 6px 8px;">Sementes</td><td class="num" style="padding: 6px 8px;">Treino / Val / Teste</td><td style="padding: 6px 8px;">10.000 · 50 · 100 dias inéditos</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 13px;">
+              <div class="accent-box">
+                <h3 class="block-title" style="color: var(--facom-blue);">Efeito Cliff Walking (Sutton &amp; Barto)</h3>
+                <p style="font-size: 13.3px;">
+                  Perto do "penhasco" (<code>CPU &gt; 100% → −100</code>), o <strong>SARSA</strong> contabiliza
+                  o risco da exploração e prefere margem mais segura; o <strong>Q-Learning</strong> busca a política mais enxuta em VMs.
+                </p>
+              </div>
+              <div class="rule-box">
+                <h3 class="block-title">Por que Tabular em vez de DQN?</h3>
+                <p class="muted" style="font-size: 13.3px;">
+                  Apenas <span class="mono">231 estados (693 pares)</span> permitem convergência exata em ~4 s de CPU.
+                  <strong>DQN (PyTorch)</strong> é a extensão natural se entrarem RAM, latência p99 e <em>cold start</em>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">07 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 08 — EVIDÊNCIA 1: CURVA DE APRENDIZADO
+           =============================================================== -->
+      <section class="slide" data-title="Curva de Aprendizado">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">07 / Prova de Aprendizado</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Evidência Empírica 01</div>
+          <h2 class="slide-title">Convergência da Recompensa e Taxa de Sobrevivência</h2>
+
+          <div class="grid-68-32" style="margin-top: 6px;">
+            <div class="figure-frame">
+              <img src="../results/learning_curve.png" alt="Curva de Aprendizado do Agente Q-Learning" />
+              <div class="figure-caption">
+                Figura 1 — Q-Learning (Off-Policy) vs. SARSA (On-Policy) e linhas de referência das 3 baselines ao longo de 10.000 episódios.
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 13px;">
+              <div class="rule-box">
+                <h3 class="block-title">1. SARSA sobe mais rápido</h3>
+                <p class="muted" style="font-size: 13.3px;">
+                  Na fase de alta exploração (0–3.500), o SARSA evita o penhasco de CPU &gt; 100% e supera a HPA Conservadora primeiro.
+                </p>
+              </div>
+              <div class="rule-box blue">
+                <h3 class="block-title" style="color: var(--facom-blue);">2. Cruzamento (~4.500)</h3>
+                <p class="muted" style="font-size: 13.3px;">
+                  Com ε baixo, o Q-Learning ultrapassa o SARSA ao encontrar uma frota mais econômica sem perder estabilidade.
+                </p>
+              </div>
+              <div class="accent-box good">
+                <h3 class="block-title" style="color: var(--teal);">3. Ambos vencem as HPAs</h3>
+                <p style="font-size: 13.3px;">
+                  Os dois agentes de RL superam com folga tanto a HPA Padrão (666,9) quanto a <strong>HPA Conservadora (1004,8)</strong>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">08 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 09 — EVIDÊNCIA 2: SIMULAÇÃO DE 24 HORAS
+           =============================================================== -->
+      <section class="slide" data-title="Simulação 24 Horas">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">08 / Comportamento em Operação</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Evidência Empírica 02</div>
+          <h2 class="slide-title">Dinâmica de um Episódio Completo de 24 Horas</h2>
+
+          <div class="grid-68-32" style="margin-top: 6px;">
+            <div class="figure-frame">
+              <img src="../results/episode_timeline.png" alt="Linha do tempo 24h: Tráfego, Servidores e CPU" />
+              <div class="figure-caption">
+                Figura 2 — Episódio de teste inédito (semente 1000): tráfego HTTP (topo), degraus de VMs (meio) e CPU média (base).
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 13px;">
+              <div class="rule-box">
+                <h3 class="block-title">Acompanhamento Elástico</h3>
+                <p class="muted" style="font-size: 13.3px;">
+                  Parte de 2 VMs na madrugada, sobe em degraus até <strong>7–8 VMs</strong> no pico (14h) e retrai para 3–4 VMs à noite.
+                </p>
+              </div>
+              <div class="rule-box blue">
+                <h3 class="block-title" style="color: var(--facom-blue);">Estabilização da CPU</h3>
+                <p class="muted" style="font-size: 13.3px;">
+                  Mantém a CPU na faixa verde (<strong>40%–75%</strong>) durante a maior parte do ciclo, longe do limite de 100%.
+                </p>
+              </div>
+              <div class="accent-box">
+                <h3 class="block-title" style="color: var(--facom-indigo);">Resumo do Episódio</h3>
+                <p class="mono" style="font-size: 12.5px; line-height: 1.7;">
+                  Retorno Total : 1475,0<br />
+                  Média de VMs  : 4,83<br />
+                  CPU Ideal     : 55,3%<br />
+                  Downtime      : NÃO (0 quedas)
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">09 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 10 — BENCHMARK EM 100 DIAS & MAPA DA POLÍTICA
+           =============================================================== -->
+      <section class="slide" data-title="Resultados e Política">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">09 / Avaliação Comparativa</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">100 Episódios Inéditos (Sementes 1000 a 1099)</div>
+          <h2 class="slide-title">Benchmark das 5 Políticas e Mapa da Política <span style="text-transform:none;">π*</span></h2>
+
+          <div class="grid-2" style="margin-top: 6px; align-items: start;">
+            <div>
+              <table class="academic" style="font-size: 12.8px;">
+                <thead>
+                  <tr>
+                    <th>Política</th>
+                    <th class="num">Retorno (± DP)</th>
+                    <th class="num">Sobrev.</th>
+                    <th class="num">Ideal</th>
+                    <th class="num">VMs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Aleatória</td>
+                    <td class="num">254,2 ± 312,6</td>
+                    <td class="num" style="color: var(--rust);">7,0%</td>
+                    <td class="num">32,6%</td>
+                    <td class="num">2,60</td>
+                  </tr>
+                  <tr>
+                    <td>HPA Padrão (40–75%)</td>
+                    <td class="num">666,9 ± 649,2</td>
+                    <td class="num" style="color: var(--amber);">42,0%</td>
+                    <td class="num">48,8%</td>
+                    <td class="num">3,15</td>
+                  </tr>
+                  <tr>
+                    <td>HPA Conserv. (30–65%)</td>
+                    <td class="num">1004,8 ± 433,3</td>
+                    <td class="num" style="color: var(--amber);">79,0%</td>
+                    <td class="num">65,4%</td>
+                    <td class="num">5,28</td>
+                  </tr>
+                  <tr class="guard">
+                    <td>SARSA (On-Policy)</td>
+                    <td class="num">1421,5 ± 21,3</td>
+                    <td class="num" style="color: var(--teal);">100,0%</td>
+                    <td class="num">76,4%</td>
+                    <td class="num">5,48</td>
+                  </tr>
+                  <tr class="highlight">
+                    <td>Q-Learning (Off-Policy)</td>
+                    <td class="num">1478,5 ± 28,6</td>
+                    <td class="num" style="color: var(--teal);">100,0%</td>
+                    <td class="num">61,8%</td>
+                    <td class="num">4,95</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="kpi-row">
+                <div class="kpi-item">
+                  <div class="kpi-value" style="color: var(--teal);">100%</div>
+                  <div class="kpi-label">RL sem Downtime</div>
+                </div>
+                <div class="kpi-item">
+                  <div class="kpi-value" style="color: var(--facom-blue);">+47%</div>
+                  <div class="kpi-label">vs. HPA Conserv.</div>
+                </div>
+                <div class="kpi-item">
+                  <div class="kpi-value">4,95</div>
+                  <div class="kpi-label">VMs Q-Learning</div>
+                </div>
+              </div>
+
+              <div class="accent-box" style="margin-top: 12px;">
+                <p style="font-size: 12.6px;">
+                  <strong>Conclusão chave:</strong> a HPA Conservadora gasta <strong>mais VMs (5,28)</strong> que o
+                  Q-Learning (<strong>4,95</strong>) e ainda cai em 21% dos dias. O SARSA maximiza o tempo na faixa ideal
+                  (76,4%) com a menor variância (±21,3).
+                </p>
+              </div>
+            </div>
+
+            <div class="figure-frame">
+              <img src="../results/policy_heatmap.png" alt="Mapa da Política Aprendida" style="max-height: 350px;" />
+              <div class="figure-caption">
+                Figura 3 — Fronteiras da política gulosa π*(N, CPU). Células claras representam estados inatingíveis no simulador.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Cloud Auto-Scaling RL Agent · FACOM / UFU</span>
+          <span class="slide-num">10 / 11</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SLIDE 11 — CONCLUSÃO E PRÓXIMOS PASSOS
+           =============================================================== -->
+      <section class="slide" data-title="Conclusão">
+        <img class="pat-tl" src="assets/facom/pat_block_rgba.png" alt="" />
+        <div class="slide-header">
+          <span>GBC063 · Inteligência Artificial · FACOM / UFU</span>
+          <span class="sec-tag">10 / Síntese e Extensões</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="kicker">Considerações Finais</div>
+          <h2 class="slide-title">Conclusões, Limitações e Próximos Passos</h2>
+          <p class="slide-lead">
+            Um MDP bem fundamentado permitiu superar drasticamente a regra fixa de nuvem com execução leve e reproduzível.
+          </p>
+
+          <div class="grid-3" style="margin-bottom: 20px;">
+            <div class="rule-box green">
+              <span class="tag tag-green" style="margin-bottom: 8px;">Principais Ganhos</span>
+              <h3 class="block-title" style="color: var(--teal);">Robustez Comprovada</h3>
+              <p class="muted" style="font-size: 13.5px;">
+                <strong>100% de disponibilidade</strong> em 100 dias inéditos (±29,5 de variância), descobrindo fronteiras adaptativas ao tamanho da frota.
+              </p>
+            </div>
+
+            <div class="rule-box">
+              <span class="tag tag-indigo" style="margin-bottom: 8px;">Boas Práticas de RL</span>
+              <h3 class="block-title">Modelagem Rigorosa</h3>
+              <p class="muted" style="font-size: 13.5px;">
+                Guarda-corpo contra <em>reward hacking</em>, separação estrita treino/validação/teste e comparação justa contra baselines reais.
+              </p>
+            </div>
+
+            <div class="rule-box blue">
+              <span class="tag tag-blue" style="margin-bottom: 8px;">Trabalhos Futuros</span>
+              <h3 class="block-title" style="color: var(--facom-blue);">Evolução para DQN</h3>
+              <p class="muted" style="font-size: 13.5px;">
+                Modelar <em>cold start</em> de VMs na GCP, custo de oscilação (<em>thrashing</em>), memória RAM e latência p99 via DQN em PyTorch.
+              </p>
+            </div>
+          </div>
+
+          <div class="formula-block" style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <span style="color: var(--ink-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;">Reprodução do Experimento</span><br />
+              <strong>./.venv/bin/python main.py</strong> &nbsp;<span style="color: var(--ink-muted);"># treina (10k eps), avalia (100 dias) e gera os 3 gráficos</span>
+            </div>
+            <div style="text-align: right; font-family: var(--font-display); font-size: 28px; color: var(--facom-indigo); letter-spacing: 0.5px;">
+              OBRIGADO · PERGUNTAS?
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>GBC063 Inteligência Artificial · Samuel Amorim (12411BCC016) · FACOM / UFU</span>
+          <span class="slide-num">11 / 11</span>
+        </div>
+      </section>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width: 9.09%;"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Controles discretos de navegação -->
+  <nav class="hud-controls" aria-label="Controles da apresentação">
+    <button type="button" id="btnPrev" title="Slide anterior (←)">← Anterior</button>
+    <span id="hudCounter">01 / 11</span>
+    <button type="button" id="btnNext" title="Próximo slide (→)">Próximo →</button>
+    <span class="hud-divider"></span>
+    <button type="button" id="btnGrid" title="Visão em grade (G)">Grade [G]</button>
+    <button type="button" id="btnFull" title="Tela cheia (F)">Tela Cheia [F]</button>
+    <button type="button" id="btnPrint" title="Exportar PDF (Cmd/Ctrl+P)">PDF</button>
+  </nav>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const total = slides.length;
+      const hudCounter = document.getElementById("hudCounter");
+      const progressFill = document.getElementById("progressFill");
+      let current = 0;
+
+      function formatNum(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function showSlide(index) {
+        current = Math.max(0, Math.min(total - 1, index));
+        slides.forEach((el, idx) => {
+          el.classList.toggle("active", idx === current);
+          const numEl = el.querySelector(".slide-num");
+          if (numEl) numEl.textContent = `${formatNum(idx + 1)} / ${formatNum(total)}`;
+        });
+        hudCounter.textContent = `${formatNum(current + 1)} / ${formatNum(total)}`;
+        progressFill.style.width = `${((current + 1) / total) * 100}%`;
+        history.replaceState(null, "", `#slide-${current + 1}`);
+      }
+
+      function toggleOverview() {
+        document.body.classList.toggle("overview-mode");
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      }
+
+      slides.forEach((slide, idx) => {
+        slide.addEventListener("click", () => {
+          if (document.body.classList.contains("overview-mode")) {
+            document.body.classList.remove("overview-mode");
+            showSlide(idx);
+          }
+        });
+      });
+
+      document.getElementById("btnPrev").addEventListener("click", () => showSlide(current - 1));
+      document.getElementById("btnNext").addEventListener("click", () => showSlide(current + 1));
+      document.getElementById("btnGrid").addEventListener("click", toggleOverview);
+      document.getElementById("btnFull").addEventListener("click", toggleFullscreen);
+      document.getElementById("btnPrint").addEventListener("click", () => {
+        document.body.classList.remove("overview-mode");
+        window.print();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+          if (!document.body.classList.contains("overview-mode")) {
+            e.preventDefault();
+            showSlide(current + 1);
+          }
+        } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+          if (!document.body.classList.contains("overview-mode")) {
+            e.preventDefault();
+            showSlide(current - 1);
+          }
+        } else if (e.key === "Home") {
+          showSlide(0);
+        } else if (e.key === "End") {
+          showSlide(total - 1);
+        } else if (e.key.toLowerCase() === "g") {
+          toggleOverview();
+        } else if (e.key.toLowerCase() === "f") {
+          toggleFullscreen();
+        } else if (e.key === "Escape" && document.body.classList.contains("overview-mode")) {
+          document.body.classList.remove("overview-mode");
+        }
+      });
+
+      const match = window.location.hash.match(/^#slide-(\d+)$/);
+      const initial = match ? parseInt(match[1], 10) - 1 : 0;
+      showSlide(initial);
+    })();
+  </script>
+</body>
+</html>

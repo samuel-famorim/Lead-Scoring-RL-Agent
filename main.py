@@ -1,142 +1,183 @@
+"""
+Script principal do projeto Cloud Auto-Scaling RL Agent (GBC063 - IA).
+
+Executa o pipeline completo:
+    1. Instancia o ambiente customizado CloudAutoScalingEnv (Gymnasium);
+    2. Treina dois agentes de RL: Q-Learning (Off-Policy) e SARSA (On-Policy);
+    3. Avalia e compara 5 politicas (Aleatoria, HPA 40%-75%, HPA Conservadora 30%-65%,
+       SARSA e Q-Learning) em 100 episodios ineditos de teste (sementes 1000..1099);
+    4. Gera os graficos comparativos de aprendizado, linha do tempo 24h e politica.
+"""
+
+from __future__ import annotations
+
+import csv
+import os
+
+from agent.agent import QLearningAgent, SARSAAgent, evaluate_policy, run_episode_trace
+from env.cloud_env import CloudAutoScalingEnv, HeuristicHPAPolicy, RandomPolicy
+from utils.plot import (
+    plot_episode_timeline,
+    plot_learning_curve,
+    plot_policy_heatmap,
+)
 
 
-from typing import Any, Dict, Optional, Tuple
-import gymnasium as gym
-from gymnasium import spaces
-import numpy as np
+def save_evaluation_csv(results: list[dict], output_path: str) -> None:
+    """Salva o resumo comparativo das politicas em arquivo CSV."""
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    fieldnames = [
+        "policy",
+        "episodes",
+        "mean_reward",
+        "std_reward",
+        "survival_rate",
+        "mean_ideal_pct",
+        "mean_servers",
+        "mean_steps",
+    ]
+    with open(output_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in results:
+            writer.writerow(
+                {
+                    "policy": row["policy"],
+                    "episodes": row["episodes"],
+                    "mean_reward": round(row["mean_reward"], 2),
+                    "std_reward": round(row["std_reward"], 2),
+                    "survival_rate": round(row["survival_rate"], 2),
+                    "mean_ideal_pct": round(row["mean_ideal_pct"], 2),
+                    "mean_servers": round(row["mean_servers"], 2),
+                    "mean_steps": round(row["mean_steps"], 2),
+                }
+            )
 
 
-class LeadScoringEnv(gym.Env):
+def main() -> None:
+    os.makedirs("results", exist_ok=True)
 
-    metadata = {"render_modes": ["human"]}
+    env = CloudAutoScalingEnv()
 
-    # Mapeamento legível das ações para exibição e logs
-    NOMES_ACOES = {
-        0: "Descartar (0)",
-        1: "Nutrir (1)",
-        2: "Enviar para Vendas (2)",
-    }
+    print("=" * 84)
+    print("TREINAMENTO DOS AGENTES DE RL (Q-LEARNING & SARSA) — CLOUD AUTO-SCALING (GBC063)")
+    print("=" * 84)
+    print(
+        f"Espaco de Observacao: {env.observation_space} | "
+        f"Espaco de Acoes: {env.action_space} | Passos/Dia: {env.episode_steps}\n"
+    )
 
-    def __init__(self, render_mode: Optional[str] = None) -> None:
-        super().__init__()
-        self.render_mode = render_mode
+    shared_params = dict(
+        num_servers_states=env.max_servers + 1,
+        num_actions=env.action_space.n,
+        cpu_bin_size=5,
+        learning_rate=0.08,
+        discount_factor=0.95,
+        epsilon_start=1.0,
+        epsilon_end=0.02,
+        epsilon_decay=0.9994,
+        seed=42,
+    )
 
-        self.action_space = spaces.Discrete(3)
+    # 1. Treinamento Q-Learning (Off-Policy)
+    print("--- [1/2] Treinando Q-Learning (Off-Policy) ---")
+    q_agent = QLearningAgent(**shared_params)
+    q_agent.train(
+        env=env,
+        episodes=10000,
+        eval_every=1000,
+        eval_seeds=50,
+        log_path="results/training_log.csv",
+        save_path="results/q_table.npy",
+        verbose=True,
+    )
 
-     
-        self.observation_space = spaces.Box(
-            low=0.0,
-            high=1.0,
-            shape=(4,),
-            dtype=np.float32,
+    # 2. Treinamento SARSA (On-Policy)
+    print("\n--- [2/2] Treinando SARSA (On-Policy) ---")
+    sarsa_agent = SARSAAgent(**shared_params)
+    sarsa_agent.train(
+        env=env,
+        episodes=10000,
+        eval_every=1000,
+        eval_seeds=50,
+        log_path="results/sarsa_log.csv",
+        save_path="results/sarsa_q_table.npy",
+        verbose=True,
+    )
+
+    # 3. Avaliacao comparativa rigorosa em 100 dias ineditos (sementes 1000..1099)
+    # Separacao estrita: validacao usa sementes 0..49, treino usa 10001..20000
+    policies = [
+        RandomPolicy(seed=42),
+        HeuristicHPAPolicy(low_threshold=40, high_threshold=75, name="HPA Padrao (40%-75%)"),
+        HeuristicHPAPolicy(low_threshold=30, high_threshold=65, name="HPA Conservadora (30%-65%)"),
+        sarsa_agent,
+        q_agent,
+    ]
+
+    eval_results = []
+    print("\n" + "=" * 88)
+    print("AVALIACAO COMPARATIVA (100 EPISODIOS INEDITOS — SEMENTES 1000 A 1099)")
+    print("=" * 88)
+    print(
+        f"{'Politica':<32} | {'Retorno Medio':>15} | {'Sem Downtime':>12} | "
+        f"{'CPU Ideal':>10} | {'VMs Media':>9}"
+    )
+    print("-" * 88)
+
+    for policy in policies:
+        metrics = evaluate_policy(policy, env, num_episodes=100, start_seed=1000)
+        eval_results.append(metrics)
+        print(
+            f"{metrics['policy']:<32} | "
+            f"{metrics['mean_reward']:7.1f} +- {metrics['std_reward']:5.1f} | "
+            f"{metrics['survival_rate']:11.1f}% | "
+            f"{metrics['mean_ideal_pct']:9.1f}% | "
+            f"{metrics['mean_servers']:9.2f}"
         )
 
-        self.state: Optional[np.ndarray] = None
+    save_evaluation_csv(eval_results, "results/evaluation_summary.csv")
 
-    def reset(
-        self,
-        *,
-        seed: Optional[int] = None,
-        options: Optional[Dict[str, Any]] = None,
-    ) -> Tuple[np.ndarray, Dict[str, Any]]:
-      
-        super().reset(seed=seed)
+    random_mean = eval_results[0]["mean_reward"]
+    hpa_std_mean = eval_results[1]["mean_reward"]
+    hpa_cons_mean = eval_results[2]["mean_reward"]
 
-        self.state = self.np_random.uniform(low=0.0, high=1.0, size=(4,)).astype(np.float32)
+    # 4. Geracao dos graficos academicos
+    curve_path = plot_learning_curve(
+        log_path="results/training_log.csv",
+        sarsa_log_path="results/sarsa_log.csv",
+        output_path="results/learning_curve.png",
+        window=150,
+        baseline_hpa_reward=hpa_std_mean,
+        baseline_hpa_cons_reward=hpa_cons_mean,
+        baseline_random_reward=random_mean,
+    )
 
-        info: Dict[str, Any] = {
-            "descricao_estado": {
-                "orcamento": float(self.state[0]),
-                "engajamento": float(self.state[1]),
-                "tempo_na_base": float(self.state[2]),
-                "fit_produto": float(self.state[3]),
-            }
-        }
+    trace = run_episode_trace(q_agent, env, seed=1000)
+    timeline_path = plot_episode_timeline(
+        trace=trace,
+        output_path="results/episode_timeline.png",
+        title_suffix="Agente Q-Learning (Politica Gulosa)",
+    )
 
-        return self.state.copy(), info
+    heatmap_path = plot_policy_heatmap(
+        q_table=q_agent.q_table,
+        cpu_bin_size=q_agent.cpu_bin_size,
+        output_path="results/policy_heatmap.png",
+    )
 
-    def step(
-        self, action: int
-    ) -> Tuple[np.ndarray, float, bool, bool, Dict[str, Any]]:
-       
-        if self.state is None:
-            raise RuntimeError("O método 'reset()' deve ser chamado antes de 'step()'.")
-
-        if not self.action_space.contains(action):
-            raise ValueError(f"Ação inválida: {action}. Esperado: 0, 1 ou 2.")
-
-        orcamento, engajamento, tempo_na_base, fit_produto = self.state
-
-        if action == 2: 
-            if (engajamento + fit_produto) > 1.2:
-                reward = 100.0
-                motivo = "Venda fechada! Lead tinha alto engajamento + fit."
-            else:
-                reward = -50.0
-                motivo = "Vendedor perdeu tempo. Lead imaturo para abordagem comercial."
-
-        elif action == 0:  
-            if fit_produto > 0.8:
-                reward = -30.0
-                motivo = "Perdeu um cliente com alto potencial (fit > 0.8)."
-            else:
-                reward = 10.0
-                motivo = "Descarte correto. Economia de recursos com lead sem perfil."
-
-        elif action == 1: 
-            fator_sorte = float(self.np_random.uniform(0.0, 10.0))
-            reward = round(fator_sorte * float(engajamento), 2)
-            motivo = "Lead em fluxo de nutrição (recompensa proporcional ao engajamento)."
-
-       
-        terminated = True
-        truncated = False
-
-        info: Dict[str, Any] = {
-            "acao_nome": self.NOMES_ACOES[int(action)],
-            "motivo_recompensa": motivo,
-            "soma_engajamento_fit": float(engajamento + fit_produto),
-        }
-
-        return self.state.copy(), float(reward), terminated, truncated, info
-
-
-if __name__ == "__main__":
-   
-    env = LeadScoringEnv()
-
-    NUM_EPISODIOS = 5
-    recompensa_total_acumulada = 0.0
-
-    print("=" * 75)
-    print(" SIMULAÇÃO DO AMBIENTE: LEAD SCORING RL AGENT ")
-    print("=" * 75)
-
-    for episodio in range(1, NUM_EPISODIOS + 1):
-        observacao, info_reset = env.reset()
-        orcamento, engajamento, tempo_na_base, fit_produto = observacao
-
-        acao = env.action_space.sample()
-
-        nova_obs, recompensa, terminated, truncated, info_step = env.step(acao)
-        recompensa_total_acumulada += recompensa
-
-        print(f"\n EPISÓDIO #{episodio}")
-        print("-" * 75)
-        print("  Estado do Lead (Observação):")
-        print(f"      • Orçamento      : {orcamento:.2f}")
-        print(f"      • Engajamento    : {engajamento:.2f}")
-        print(f"      • Tempo na Base  : {tempo_na_base:.2f}")
-        print(f"      • Fit do Produto : {fit_produto:.2f}")
-        print(f"      • (Engaj. + Fit) : {info_step['soma_engajamento_fit']:.2f}")
-        print(f"\n    Ação Escolhida   : {info_step['acao_nome']}")
-        print(f"      Recompensa Obtida: {recompensa:+.2f} pontos")
-        print(f"      Diagnóstico      : {info_step['motivo_recompensa']}")
-        print(f"      Episódio Fim?    : terminated={terminated} | truncated={truncated}")
-
-    print("\n" + "=" * 75)
-    print(f"Simulação concluída! Recompensa acumulada nos {NUM_EPISODIOS} episódios: {recompensa_total_acumulada:+.2f}")
-    print("=" * 75)
+    print("\n" + "=" * 88)
+    print("ARTEFATOS GERADOS COM SUCESSO:")
+    print(f"  - Logs de treino   : results/training_log.csv, results/sarsa_log.csv")
+    print(f"  - Tabelas Q        : results/q_table.npy, results/sarsa_q_table.npy")
+    print(f"  - Resumo 100 dias  : results/evaluation_summary.csv")
+    print(f"  - Grafico 1 (Curva): {curve_path}")
+    print(f"  - Grafico 2 (24h)  : {timeline_path}")
+    print(f"  - Grafico 3 (Mapa) : {heatmap_path}")
+    print("=" * 88)
 
     env.close()
 
+
+if __name__ == "__main__":
+    main()

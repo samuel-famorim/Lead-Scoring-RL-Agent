@@ -1,0 +1,6 @@
+policy,episodes,mean_reward,std_reward,survival_rate,mean_ideal_pct,mean_servers,mean_steps
+Aleatoria,100,254.25,312.6,7.0,32.6,2.6,11.87
+HPA Padrao (40%-75%),100,666.85,649.23,42.0,48.76,3.15,23.1
+HPA Conservadora (30%-65%),100,1004.75,433.27,79.0,65.37,5.28,38.58
+Agente SARSA (On-Policy),100,1421.5,21.25,100.0,76.36,5.48,47.0
+Agente Q-Learning (Off-Policy),100,1478.45,28.56,100.0,61.83,4.95,47.0
